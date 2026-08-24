@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photos of 48_G</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="brand">📸 Photos of 48_G</div>
+        <div class="nav-links">
+            <a href="./">Home</a>
+            <a href="./admin.html">Admin</a>
+        </div>
+    </nav>
+
+    <div class="hero">
+        <h1>📸 Photos of 48_G</h1>
+        <p>Upload photos from your phone and share them with friends!</p>
+    </div>
+
+    <!-- Upload Section -->
+    <div class="upload-card">
+        <form id="uploadForm">
+            <div class="form-group">
+                <label for="uploaderName">Your Name</label>
+                <input type="text" id="uploaderName" placeholder="Enter your name" maxlength="50">
+            </div>
+            
+            <div class="file-drop" id="fileDrop">
+                <span class="icon">📤</span>
+                <p>Drag & drop your photos here or click to select</p>
+                <p style="font-size:0.8rem; color:#999;">You can select multiple files (JPG, PNG)</p>
+            </div>
+            
+            <input type="file" id="fileInput" multiple accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden>
+            <div class="file-names" id="fileNames"></div>
+            
+            <button type="submit" class="upload-btn" id="uploadBtn">📤 Upload</button>
+            
+            <div class="progress-container" id="progressContainer">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <div class="progress-text" id="progressText"></div>
+            </div>
+            
+            <div id="message" class="message" style="display:none;"></div>
+        </form>
+    </div>
+
+    <!-- Search -->
+    <div class="search-section">
+        <input type="text" id="searchInput" placeholder="🔍 Search by name...">
+    </div>
+
+    <!-- Gallery -->
+    <div class="gallery" id="gallery"></div>
+
+    <!-- Lightbox Modal -->
+    <div class="lightbox" id="lightbox">
+        <button class="lightbox-close" id="lightboxClose">&times;</button>
+        <img id="lightboxImg" alt="Photo">
+        <button class="lightbox-download" id="downloadBtn">⬇️ Download</button>
+        <div class="lightbox-caption" id="lightboxCaption"></div>
+    </div>
+
+    <footer>© Made by Jabir khan</footer>
+
+    <script>
+        // DOM elements
+        const uploadForm = document.getElementById('uploadForm');
+        const fileInput = document.getElementById('fileInput');
+        const fileDrop = document.getElementById('fileDrop');
+        const fileNames = document.getElementById('fileNames');
+        const uploaderName = document.getElementById('uploaderName');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        const messageBox = document.getElementById('message');
+        const searchInput = document.getElementById('searchInput');
+        const gallery = document.getElementById('gallery');
+        const lightbox = document.getElementById('lightbox');
+        const lightboxImg = document.getElementById('lightboxImg');
+        const lightboxClose = document.getElementById('lightboxClose');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const lightboxCaption = document.getElementById('lightboxCaption');
+
+        let selectedFiles = [];
+
+        // File selection
+        fileDrop.addEventListener('click', () => fileInput.click());
+        fileDrop.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            fileDrop.classList.add('dragover');
+        });
+        fileDrop.addEventListener('dragleave', () => fileDrop.classList.remove('dragover'));
+        fileDrop.addEventListener('drop', (e) => {
+            e.preventDefault();
+            fileDrop.classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        });
+        fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+        function handleFiles(files) {
+            selectedFiles = Array.from(files).filter(f => 
+                f.type === 'image/jpeg' || f.type === 'image/png' || f.type === 'image/jpg'
+            );
+            if (selectedFiles.length === 0) {
+                showMessage('error', 'Only JPG or PNG files allowed!');
+                return;
+            }
+            fileNames.textContent = selectedFiles.map(f => f.name).join(', ');
+            showMessage('', '');
+        }
+
+        // Upload
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (selectedFiles.length === 0) {
+                showMessage('error', 'Please select at least one file!');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('uploaderName', uploaderName.value.trim() || 'Anonymous');
+            selectedFiles.forEach(file => formData.append('photos', file));
+
+            uploadBtn.disabled = true;
+            uploadBtn.textContent = 'Uploading...';
+            progressContainer.style.display = 'block';
+            progressFill.style.width = '0%';
+            progressText.textContent = 'Uploading...';
+
+            try {
+                const response = await fetch('/api/upload', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                if (response.ok) {
+                    showMessage('success', `✅ ${data.count} photo(s) uploaded successfully!`);
+                    selectedFiles = [];
+                    fileNames.textContent = '';
+                    fileInput.value = '';
+                    loadPhotos();
+                } else {
+                    showMessage('error', data.error || 'Upload failed');
+                }
+            } catch (err) {
+                showMessage('error', 'Network error occurred');
+            } finally {
+                uploadBtn.disabled = false;
+                uploadBtn.textContent = '📤 Upload';
+                progressContainer.style.display = 'none';
+                progressFill.style.width = '0%';
+            }
+        });
+
+        // Message display
+        function showMessage(type, text) {
+            messageBox.className = 'message ' + type;
+            messageBox.style.display = text ? 'block' : 'none';
+            messageBox.textContent = text;
+        }
+
+        // Load gallery
+        async function loadPhotos() {
+            try {
+                const res = await fetch('/api/photos');
+                const data = await res.json();
+                renderGallery(data.photos || []);
+            } catch (err) {
+                showMessage('error', 'Could not load gallery');
+            }
+        }
+
+        function renderGallery(photos) {
+            const searchTerm = searchInput.value.toLowerCase().trim();
+            const filtered = photos.filter(p => 
+                p.uploader.toLowerCase().includes(searchTerm) ||
+                p.originalName.toLowerCase().includes(searchTerm)
+            );
+
+            if (filtered.length === 0) {
+                gallery.innerHTML = '<p style="text-align:center; color:#999; padding:2rem;">No photos yet</p>';
+                return;
+            }
+
+            gallery.innerHTML = '';
+            filtered.forEach(photo => {
+                const card = document.createElement('div');
+                card.className = 'photo-card';
+                card.innerHTML = `
+                    <img src="${photo.url}" alt="${photo.originalName}" loading="lazy">
+                    <div class="photo-info">
+                        <div class="uploader">👤 ${photo.uploader}</div>
+                        <div class="time">🕐 ${new Date(photo.uploadedAt).toLocaleString()}</div>
+                    </div>
+                    <div class="action-row">
+                        <button class="action-btn" onclick="openLightbox('${photo.url}', '${photo.uploader}', '${photo.originalName}')">👁️ View</button>
+                        <a class="action-btn" href="${photo.url}" download="${photo.originalName}">⬇️ Download</a>
+                    </div>
+                `;
+                gallery.appendChild(card);
+            });
+        }
+
+        // Lightbox
+        function openLightbox(url, uploader, filename) {
+            lightboxImg.src = url;
+            lightboxCaption.textContent = `${uploader} · ${filename}`;
+            downloadBtn.onclick = () => {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            };
+            lightbox.style.display = 'flex';
+        }
+
+        lightboxClose.addEventListener('click', () => lightbox.style.display = 'none');
+        lightbox.addEventListener('click', (e) => {
+            if (e.target === lightbox) lightbox.style.display = 'none';
+        });
+
+        // Search
+        searchInput.addEventListener('input', () => {
+            fetch('/api/photos')
+                .then(r => r.json())
+                .then(d => renderGallery(d.photos || []))
+                .catch(() => {});
+        });
+
+        // Auto-refresh every 30 seconds
+        setInterval(() => {
+            if (document.visibilityState === 'visible') loadPhotos();
+        }, 30000);
+
+        // Initial load
+        loadPhotos();
+    </script>
+</body>
+</html>
